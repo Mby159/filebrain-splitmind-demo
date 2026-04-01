@@ -1,0 +1,5 @@
+Q3 Roadmap 会议纪要（摘要）
+
+- 优先完成 Project Alpha 的监控告警接入。
+- SplitMind 与本地知识库联调的 demo 放在迭代 2。
+- 暂不对外公开 API 密钥管理方案。

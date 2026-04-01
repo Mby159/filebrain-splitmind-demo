@@ -1,0 +1,45 @@
+name: demo-ci
+
+on:
+  push:
+    paths:
+      - ".github/workflows/ci.yml"
+      - "cli.py"
+      - "integration.py"
+      - "requirements.txt"
+      - "tests/**"
+      - "sample_docs/**"
+  pull_request:
+    paths:
+      - ".github/workflows/ci.yml"
+      - "cli.py"
+      - "integration.py"
+      - "requirements.txt"
+      - "tests/**"
+      - "sample_docs/**"
+
+jobs:
+  test-and-smoke:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Backend tests
+        run: |
+          python -m pytest -q tests/test_filebrain_backend.py
+
+      - name: CLI smoke (direct mode)
+        run: |
+          python cli.py run --mode direct --question "Project Alpha 的缓存策略是什么？"

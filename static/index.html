@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>File Brain × SplitMind</title>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a2332;
+      --text: #e7ecf3;
+      --muted: #8b9bb4;
+      --accent: #3d8bfd;
+      --border: #2a3544;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      min-height: 100vh;
+    }
+    .wrap { max-width: 52rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+    h1 { font-size: 1.35rem; font-weight: 600; margin: 0 0 0.35rem; }
+    .sub { color: var(--muted); font-size: 0.875rem; margin-bottom: 1.5rem; }
+    label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 0.35rem; }
+    textarea {
+      width: 100%;
+      min-height: 5rem;
+      padding: 0.75rem 1rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--panel);
+      color: var(--text);
+      font-size: 0.95rem;
+      resize: vertical;
+    }
+    textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .row { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-top: 1rem; }
+    button {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 0.55rem 1.25rem;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .hits { margin-top: 2rem; }
+    .hits h2, .out h2 { font-size: 1rem; margin: 0 0 0.75rem; color: var(--muted); font-weight: 600; }
+    .card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      margin-bottom: 0.65rem;
+      background: var(--panel);
+      font-size: 0.88rem;
+    }
+    .card .meta { color: var(--muted); font-size: 0.78rem; margin-bottom: 0.35rem; word-break: break-all; }
+    .out pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-size: 0.88rem;
+    }
+    .note { color: var(--muted); font-size: 0.8rem; margin-top: 1rem; }
+    .err { color: #f87171; margin-top: 1rem; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>File Brain × SplitMind</h1>
+    <p class="sub">先检索知识库片段，再交给 SplitMind 汇总（需在本机配置好两个项目路径与可选 API 密钥）。</p>
+
+    <label for="q">问题</label>
+    <textarea id="q" placeholder="例如：Project Alpha 的缓存策略是什么？"></textarea>
+    <div class="row">
+      <button type="button" id="go">运行</button>
+      <span class="note" id="status"></span>
+    </div>
+
+    <div class="hits" id="hitsSection" hidden>
+      <h2>检索命中</h2>
+      <div id="hits"></div>
+    </div>
+
+    <div class="out" id="outSection" hidden style="margin-top: 2rem;">
+      <h2>SplitMind 输出</h2>
+      <div class="card"><pre id="answer"></pre></div>
+      <p class="note" id="meta"></p>
+    </div>
+    <p class="err" id="err" hidden></p>
+  </div>
+  <script>
+    const q = document.getElementById("q");
+    const go = document.getElementById("go");
+    const status = document.getElementById("status");
+    const hitsEl = document.getElementById("hits");
+    const hitsSection = document.getElementById("hitsSection");
+    const outSection = document.getElementById("outSection");
+    const answer = document.getElementById("answer");
+    const meta = document.getElementById("meta");
+    const err = document.getElementById("err");
+    const row = document.querySelector(".row");
+
+    q.value = "Project Alpha 的缓存策略是什么？请根据知识库简要说明。";
+
+    const freshWrap = document.createElement("label");
+    freshWrap.style.display = "inline-flex";
+    freshWrap.style.alignItems = "center";
+    freshWrap.style.gap = "0.4rem";
+    freshWrap.style.color = "var(--muted)";
+    freshWrap.style.fontSize = "0.85rem";
+    freshWrap.style.marginLeft = "0.25rem";
+    freshWrap.innerHTML = "<input id='fresh' type='checkbox' checked /> 每次运行前清理 demo 索引";
+    row.appendChild(freshWrap);
+    const fresh = document.getElementById("fresh");
+
+    go.addEventListener("click", async () => {
+      err.hidden = true;
+      hitsSection.hidden = outSection.hidden = true;
+      const question = q.value.trim();
+      if (!question) return;
+      go.disabled = true;
+      status.textContent = "运行中…";
+      try {
+        const res = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question, top_k: 5, fresh: !!fresh.checked }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || res.statusText);
+        hitsEl.innerHTML = "";
+        (data.hits || []).forEach((h, i) => {
+          const div = document.createElement("div");
+          div.className = "card";
+          div.innerHTML =
+            '<div class="meta">[' + (i + 1) + "] score=" + h.score + "</div>" +
+            '<div class="meta">' + (h.source || "") + "</div>" +
+            "<div>" + (h.preview || "").replace(/</g, "&lt;") + "</div>";
+          hitsEl.appendChild(div);
+        });
+        hitsSection.hidden = (data.hits || []).length === 0;
+        answer.textContent = data.final_result || "";
+        let m = "耗时 " + (data.execution_time || 0).toFixed(2) + "s";
+        if (data.providers_used && data.providers_used.length)
+          m += " · 提供方: " + data.providers_used.join(", ");
+        if (data.note) m += " · " + data.note;
+        meta.textContent = m;
+        outSection.hidden = false;
+      } catch (e) {
+        err.textContent = String(e.message || e);
+        err.hidden = false;
+      } finally {
+        go.disabled = false;
+        status.textContent = "";
+      }
+    });
+  </script>
+</body>
+</html>
