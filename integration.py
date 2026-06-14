@@ -15,12 +15,29 @@ from pathlib import Path
 from typing import Any
 
 
+def _sibling_repo(name: str) -> Path | None:
+    candidate = Path(__file__).resolve().parent.parent / name
+    return candidate if candidate.is_dir() else None
+
+
 def default_filebrain_root() -> Path:
-    return Path(os.environ.get("FILEBRAIN_ROOT", r"D:\codex1\projects\file-brain"))
+    configured = os.environ.get("FILEBRAIN_ROOT")
+    if configured:
+        return Path(configured)
+    sibling = _sibling_repo("File-Brain")
+    if sibling:
+        return sibling
+    return Path(r"D:\codex1\projects\file-brain")
 
 
 def default_splitmind_root() -> Path:
-    return Path(os.environ.get("SPLITMIND_ROOT", r"D:\codex1\projects\splitmind"))
+    configured = os.environ.get("SPLITMIND_ROOT")
+    if configured:
+        return Path(configured)
+    sibling = _sibling_repo("SplitMind")
+    if sibling:
+        return sibling
+    return Path(r"D:\codex1\projects\splitmind")
 
 
 def default_filebrain_mcp_script() -> Path:
@@ -32,24 +49,22 @@ def filebrain_backend_mode() -> str:
     return mode if mode in {"auto", "mcp", "direct"} else "auto"
 
 
-def ensure_paths(filebrain_root: Path, splitmind_root: Path) -> None:
-    if not filebrain_root.is_dir():
-        raise FileNotFoundError(f"找不到 File Brain 目录: {filebrain_root}")
-    if not (splitmind_root / "splitmind").is_dir():
-        raise FileNotFoundError(f"找不到 SplitMind 包目录: {splitmind_root / 'splitmind'}")
-
-
 def setup_imports(filebrain_root: Path, splitmind_root: Path) -> None:
-    fb = str(filebrain_root.resolve())
-    sm = str(splitmind_root.resolve())
-    if fb not in sys.path:
-        sys.path.insert(0, fb)
-    if sm not in sys.path:
-        sys.path.insert(0, sm)
+    if filebrain_root.is_dir():
+        fb = str(filebrain_root.resolve())
+        if fb not in sys.path:
+            sys.path.insert(0, fb)
+    if (splitmind_root / "splitmind").is_dir():
+        sm = str(splitmind_root.resolve())
+        if sm not in sys.path:
+            sys.path.insert(0, sm)
 
 
 def patch_filebrain_data_dir(demo_data: Path) -> None:
-    import config as fb_config  # noqa: E402
+    try:
+        import config as fb_config  # noqa: E402
+    except Exception:
+        return
 
     demo_data.mkdir(parents=True, exist_ok=True)
     fb_config.DATA_DIR = demo_data
@@ -60,7 +75,10 @@ def patch_filebrain_data_dir(demo_data: Path) -> None:
 
 
 def format_search_context(results: list, max_chars: int = 12000) -> str:
-    from core.search_engine import SearchResult
+    try:
+        from core.search_engine import SearchResult
+    except Exception:
+        SearchResult = ()  # type: ignore[assignment]
 
     blocks: list[str] = []
     n = max(len(results), 1)
@@ -185,18 +203,73 @@ async def _search_with_filebrain_mcp(
             return (index_stats if isinstance(index_stats, dict) else {}, hits)
 
 
+def _tokenize(text: str) -> set[str]:
+    words = {w.lower() for w in re.findall(r"[A-Za-z0-9_\-]+", text)}
+    cjk = re.findall(r"[\u4e00-\u9fff]{2,}", text)
+    for chunk in cjk:
+        words.update(chunk[i : i + 2] for i in range(max(len(chunk) - 1, 0)))
+        words.update(chunk[i : i + 3] for i in range(max(len(chunk) - 2, 0)))
+    return words
+
+
+def _search_with_builtin_direct(
+    question: str,
+    knowledge_dir: Path,
+    *,
+    top_k: int,
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    q_tokens = _tokenize(question)
+    hits: list[dict[str, Any]] = []
+    indexed = 0
+    suffixes = {".md", ".txt", ".rst", ".json", ".yaml", ".yml"}
+    for path in sorted(knowledge_dir.rglob("*")):
+        if not path.is_file() or path.suffix.lower() not in suffixes:
+            continue
+        try:
+            content = path.read_text(encoding="utf-8", errors="ignore")
+        except Exception:
+            continue
+        indexed += 1
+        tokens = _tokenize(content)
+        lower_content = content.lower()
+        overlap = len(q_tokens & tokens)
+        keyword_bonus = sum(1 for token in q_tokens if token and token in lower_content)
+        score = float(overlap * 2 + keyword_bonus)
+        if score <= 0:
+            continue
+        rel = str(path.relative_to(knowledge_dir.parent))
+        preview = content[:1200]
+        hits.append(
+            {
+                "source": rel,
+                "title": path.name,
+                "score": score,
+                "content": preview,
+                "preview": preview,
+                "metadata": {"source": rel, "title": path.name},
+            }
+        )
+    hits.sort(key=lambda h: float(h.get("score", 0)), reverse=True)
+    return {"backend": "builtin", "indexed_files": indexed}, hits[:top_k]
+
+
 def _search_with_filebrain_direct(
     question: str,
     knowledge_dir: Path,
     *,
     top_k: int,
 ) -> tuple[dict[str, Any], list]:
-    from file_brain import FileBrain
+    try:
+        from file_brain import FileBrain
 
-    brain = FileBrain()
-    index_stats = brain.add_directory(knowledge_dir, recursive=True)
-    hits = brain.indexer.search(question, top_k=top_k)
-    return index_stats, hits
+        brain = FileBrain()
+        index_stats = brain.add_directory(knowledge_dir, recursive=True)
+        hits = brain.indexer.search(question, top_k=top_k)
+        return index_stats, hits
+    except Exception as e:
+        stats, hits = _search_with_builtin_direct(question, knowledge_dir, top_k=top_k)
+        stats["fallback_reason"] = f"File Brain direct unavailable: {e}"
+        return stats, hits
 
 
 async def _search_with_filebrain_backend(
@@ -236,24 +309,33 @@ def build_providers():
 
     key = os.getenv("OPENAI_API_KEY")
     if key:
-        from splitmind.providers.built_in.openai_provider import OpenAIProvider
+        try:
+            from splitmind.providers.built_in.openai_provider import OpenAIProvider
 
-        providers.append(OpenAIProvider(api_key=key))
-        return providers
+            providers.append(OpenAIProvider(api_key=key))
+            return providers
+        except Exception:
+            pass
 
     key = os.getenv("KIMI_API_KEY")
     if key:
-        from splitmind.providers.built_in.kimi_provider import KimiProvider
+        try:
+            from splitmind.providers.built_in.kimi_provider import KimiProvider
 
-        providers.append(KimiProvider(api_key=key))
-        return providers
+            providers.append(KimiProvider(api_key=key))
+            return providers
+        except Exception:
+            pass
 
     key = os.getenv("ANTHROPIC_API_KEY")
     if key:
-        from splitmind.providers.built_in.anthropic_provider import AnthropicProvider
+        try:
+            from splitmind.providers.built_in.anthropic_provider import AnthropicProvider
 
-        providers.append(AnthropicProvider(api_key=key))
-        return providers
+            providers.append(AnthropicProvider(api_key=key))
+            return providers
+        except Exception:
+            pass
 
     return providers
 
@@ -438,7 +520,6 @@ async def run_pipeline(
 
     fb_root = filebrain_root or default_filebrain_root()
     sm_root = splitmind_root or default_splitmind_root()
-    ensure_paths(fb_root, sm_root)
     setup_imports(fb_root, sm_root)
 
     data_dir = demo_data_dir or (Path(__file__).resolve().parent / "_fb_demo_data")
@@ -451,8 +532,13 @@ async def run_pipeline(
 
         load_dotenv(env_file)
 
-    from splitmind import SplitMindEngine
-    from splitmind.core.engine import ExecutionConfig, ExecutionMode
+    try:
+        from splitmind import SplitMindEngine
+        from splitmind.core.engine import ExecutionConfig, ExecutionMode
+    except Exception:
+        SplitMindEngine = None  # type: ignore[assignment]
+        ExecutionConfig = None  # type: ignore[assignment]
+        ExecutionMode = None  # type: ignore[assignment]
 
     result = PipelineResult(ok=True, question=question)
 
@@ -496,16 +582,20 @@ async def run_pipeline(
             )
             result.note = (result.note + "\n" + model_note).strip()
 
-        config = ExecutionConfig(
-            enable_privacy_protection=True,
-            execution_mode=ExecutionMode.HYBRID,
-        )
-        engine = SplitMindEngine(providers=providers, config=config)
-        if not providers:
-            for name in list(engine.get_available_providers()):
-                engine.unregister_provider(name)
+        engine = None
+        if SplitMindEngine is not None and ExecutionConfig is not None and ExecutionMode is not None:
+            config = ExecutionConfig(
+                enable_privacy_protection=True,
+                execution_mode=ExecutionMode.HYBRID,
+            )
+            engine = SplitMindEngine(providers=providers, config=config)
+            if not providers:
+                for name in list(engine.get_available_providers()):
+                    engine.unregister_provider(name)
+        else:
+            result.note = (result.note + "\nSplitMind 不可用：已使用离线回答模式。").strip()
 
-        if providers:
+        if providers and engine is not None:
             ex = await engine.execute(
                 task=question,
                 context=context,

@@ -6,11 +6,12 @@ MCP-first integration demo:
 
 - Prefer `file-brain` via MCP.
 - Automatically fallback to direct Python integration when MCP is unavailable.
+- If File Brain or SplitMind are not importable, use a built-in local text-search/offline answer fallback.
 - Works with and without online model API keys.
 
 ## Quick Demo
 
-From `D:\codex1\demo\filebrain-splitmind-demo`:
+From this repository root:
 
 ```bash
 python cli.py run --mode auto --question "Project Alpha 的缓存策略是什么？"
@@ -35,8 +36,8 @@ Expected:
 
 ## Requirements
 
-- Windows PowerShell
 - Python 3.11+
+- Windows PowerShell only if you use `start.ps1`; CLI/Web also run on Linux/macOS/Termux/Ubuntu.
 
 Install dependencies:
 
@@ -46,7 +47,7 @@ pip install -r requirements.txt
 
 ## 3-Minute Start
 
-From `D:\codex1\demo\filebrain-splitmind-demo`:
+From this repository root:
 
 1. Run once in CLI:
 
@@ -55,6 +56,12 @@ python cli.py run --mode auto
 ```
 
 2. Start web app:
+
+```bash
+python cli.py serve --mode auto --port 8765
+```
+
+On Windows PowerShell you can also use:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\start.ps1 -Mode auto -Port 8765
@@ -83,8 +90,8 @@ python cli.py serve --mode auto --port 8765
 
 - `FILEBRAIN_BACKEND`: `auto` / `mcp` / `direct`
 - `FILEBRAIN_MCP_SCRIPT`: path to `file_brain_mcp.py` (default: `D:\opencode1\file_brain_mcp.py`)
-- `FILEBRAIN_ROOT`: default File Brain project root
-- `SPLITMIND_ROOT`: default SplitMind project root
+- `FILEBRAIN_ROOT`: File Brain project root. If unset, the demo auto-detects a sibling `../File-Brain` checkout.
+- `SPLITMIND_ROOT`: SplitMind project root. If unset, the demo auto-detects a sibling `../SplitMind` checkout.
 
 ## Notes About API Keys
 
@@ -99,9 +106,11 @@ python cli.py serve --mode auto --port 8765
    - verify `FILEBRAIN_MCP_SCRIPT` points to a working script
 
 2. Import/path errors:
-   - ensure project roots exist:
-     - `D:\codex1\projects\file-brain`
-     - `D:\codex1\projects\splitmind`
+   - either place sibling checkouts next to this repo:
+     - `../File-Brain`
+     - `../SplitMind`
+   - or set `FILEBRAIN_ROOT` / `SPLITMIND_ROOT` explicitly.
+   - If those projects or their heavy dependencies are unavailable, the demo still runs with built-in offline fallback.
 
 3. Web not reachable:
    - verify port is free
@@ -115,4 +124,5 @@ python -m pytest -q tests/test_filebrain_backend.py
 
 Expected:
 
-- `2 passed`
+- `1 passed, 1 skipped` when MCP script is not available.
+- `2 passed` when MCP script is available.
