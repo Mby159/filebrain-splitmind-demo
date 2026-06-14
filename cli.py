@@ -11,7 +11,18 @@ from __future__ import annotations
 import argparse
 import asyncio
 import os
+import sys
 from pathlib import Path
+
+
+def _ensure_utf8_stdout() -> None:
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if callable(reconfigure):
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
 
 
 def _cmd_run(args: argparse.Namespace) -> None:
@@ -64,6 +75,7 @@ def _apply_mode(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
+    _ensure_utf8_stdout()
     root = Path(__file__).resolve().parent
     p = argparse.ArgumentParser(description="File Brain × SplitMind Demo")
     sub = p.add_subparsers(dest="cmd", required=True)
