@@ -89,9 +89,9 @@ python cli.py serve --mode auto --port 8765
 ## 环境变量
 
 - `FILEBRAIN_BACKEND`: `auto` / `mcp` / `direct`
-- `FILEBRAIN_MCP_SCRIPT`: `file_brain_mcp.py` 路径（默认 `D:\opencode1\file_brain_mcp.py`）
-- `FILEBRAIN_ROOT`: File Brain 项目根目录；未设置时会自动检测同级 `../File-Brain`。
-- `SPLITMIND_ROOT`: SplitMind 项目根目录；未设置时会自动检测同级 `../SplitMind`。
+- `FILEBRAIN_MCP_SCRIPT`: `file_brain_mcp.py` 路径；未设置时会自动检测同级 `../file-brain-mcp`（`src/file_brain_mcp.py`），都找不到就**直接报错并提示你设置该变量**（旧默认值是硬编码的 `D:\opencode1\file_brain_mcp.py`，只有那一台机器上存在）。
+- `FILEBRAIN_ROOT`: File Brain 项目根目录；未设置时自动检测同级 `../File-Brain`，找不到就报错（不再回退到别的机器的路径）。
+- `SPLITMIND_ROOT`: SplitMind 项目根目录；未设置时自动检测同级 `../SplitMind`，找不到就报错。
 
 ## 关于 API Key
 

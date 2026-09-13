@@ -44,11 +44,19 @@ def create_app(knowledge_dir: Path) -> FastAPI:
 
     @app.get("/api/health")
     async def health():
+        # 找不到兄弟仓库时，root 函数会抛 RuntimeError 并给出设置指引；
+        # 健康检查不应该因此 500，所以这里降级成一条说明。
+        def _root_or_hint(resolver):
+            try:
+                return str(resolver())
+            except RuntimeError as exc:
+                return f"not found: {exc}"
+
         return {
             "ok": True,
             "knowledge_dir": str(knowledge_dir.resolve()),
-            "filebrain_root": str(default_filebrain_root()),
-            "splitmind_root": str(default_splitmind_root()),
+            "filebrain_root": _root_or_hint(default_filebrain_root),
+            "splitmind_root": _root_or_hint(default_splitmind_root),
         }
 
     @app.post("/api/run")

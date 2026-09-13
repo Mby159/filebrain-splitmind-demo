@@ -27,7 +27,10 @@ def default_filebrain_root() -> Path:
     sibling = _sibling_repo("File-Brain")
     if sibling:
         return sibling
-    return Path(r"D:\codex1\projects\file-brain")
+    raise RuntimeError(
+        "找不到 File-Brain：请设置 FILEBRAIN_ROOT，或把 File-Brain 仓库放在本仓库同级（../File-Brain）。"
+        "（旧版本这里是硬编码的 D:\\codex1\\projects\\file-brain，那台机器之外必然不存在）"
+    )
 
 
 def default_splitmind_root() -> Path:
@@ -37,11 +40,28 @@ def default_splitmind_root() -> Path:
     sibling = _sibling_repo("SplitMind")
     if sibling:
         return sibling
-    return Path(r"D:\codex1\projects\splitmind")
+    raise RuntimeError(
+        "找不到 SplitMind：请设置 SPLITMIND_ROOT，或把 SplitMind 仓库放在本仓库同级（../SplitMind）。"
+        "（旧版本这里是硬编码的 D:\\codex1\\projects\\splitmind）"
+    )
 
 
 def default_filebrain_mcp_script() -> Path:
-    return Path(os.environ.get("FILEBRAIN_MCP_SCRIPT", r"D:\opencode1\file_brain_mcp.py"))
+    """FILEBRAIN_MCP_SCRIPT -> sibling ../file-brain-mcp/src/file_brain_mcp.py -> 明确报错。
+
+    旧默认值是 D:\\opencode1\\file_brain_mcp.py —— 另一台机器的路径，本机不存在，
+    而本仓库本来就按「同级 checkout」约定找兄弟仓库（见上面两个 root 函数）。
+    """
+    configured = os.environ.get("FILEBRAIN_MCP_SCRIPT")
+    if configured:
+        return Path(configured)
+    sibling = _sibling_repo("file-brain-mcp")
+    if sibling:
+        return sibling / "src" / "file_brain_mcp.py"
+    raise RuntimeError(
+        "找不到 file_brain_mcp.py：请设置 FILEBRAIN_MCP_SCRIPT，"
+        "或把 file-brain-mcp 仓库放在本仓库同级（../file-brain-mcp）"
+    )
 
 
 def filebrain_backend_mode() -> str:

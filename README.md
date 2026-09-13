@@ -89,9 +89,9 @@ python cli.py serve --mode auto --port 8765
 ## Environment Variables
 
 - `FILEBRAIN_BACKEND`: `auto` / `mcp` / `direct`
-- `FILEBRAIN_MCP_SCRIPT`: path to `file_brain_mcp.py` (default: `D:\opencode1\file_brain_mcp.py`)
-- `FILEBRAIN_ROOT`: File Brain project root. If unset, the demo auto-detects a sibling `../File-Brain` checkout.
-- `SPLITMIND_ROOT`: SplitMind project root. If unset, the demo auto-detects a sibling `../SplitMind` checkout.
+- `FILEBRAIN_MCP_SCRIPT`: path to `file_brain_mcp.py`. If unset, the demo auto-detects a sibling `../file-brain-mcp` checkout (`src/file_brain_mcp.py`); if that is missing too it raises an error telling you to set this variable. (The old default was a hardcoded `D:\opencode1\file_brain_mcp.py` that only existed on one machine.)
+- `FILEBRAIN_ROOT`: File Brain project root. If unset, the demo auto-detects a sibling `../File-Brain` checkout; otherwise it raises an error instead of falling back to a path from another machine.
+- `SPLITMIND_ROOT`: SplitMind project root. If unset, the demo auto-detects a sibling `../SplitMind` checkout; otherwise it raises an error.
 
 ## Notes About API Keys
 
